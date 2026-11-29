@@ -101,30 +101,22 @@ Item { // Bar content region
         }
     }
 
-    Item { // Middle section (keep workspaces centered)
+    Row { // Middle section (keep workspaces centered)
         id: middleSection
         anchors {
             top: parent.top
             bottom: parent.bottom
             horizontalCenter: parent.horizontalCenter
+            // Shift by half the left/right cluster delta so middleCenterGroup stays
+            // centered on the bar while middleSection's left/right edges match its
+            // actual outer clusters (preventing ActiveWindow/SysTray overlap).
+            horizontalCenterOffset: (rightCluster.width - leftCluster.width) / 2
         }
-
-        // IMPORTANT: anchors.horizontalCenter does not set width.
-        // Without an explicit width, middleSection would be 0px wide and the
-        // left/right side mouse areas would overlap it (causing text bleed and
-        // "stranded" widgets).
-        width: implicitWidth
-        height: implicitHeight
-
-        property real spacing: 4
-        implicitHeight: Appearance.sizes.baseBarHeight
-        implicitWidth: leftCluster.implicitWidth + middleCenterGroup.implicitWidth + rightCluster.implicitWidth + middleSection.spacing * 2
+        spacing: 4
 
         Row { // Left cluster (left of workspaces)
             id: leftCluster
-            anchors.right: middleCenterGroup.left
-            anchors.rightMargin: middleSection.spacing
-            anchors.verticalCenter: middleCenterGroup.verticalCenter
+            anchors.verticalCenter: parent.verticalCenter
             spacing: middleSection.spacing
 
             BarGroup {
@@ -173,7 +165,6 @@ Item { // Bar content region
 
         BarGroup { // Workspaces: always centered
             id: middleCenterGroup
-            anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             padding: 4
 
@@ -185,9 +176,7 @@ Item { // Bar content region
 
         Row { // Right cluster (right of workspaces)
             id: rightCluster
-            anchors.left: middleCenterGroup.right
-            anchors.leftMargin: middleSection.spacing
-            anchors.verticalCenter: middleCenterGroup.verticalCenter
+            anchors.verticalCenter: parent.verticalCenter
             spacing: middleSection.spacing
 
             // Lyrics (right of workspaces)

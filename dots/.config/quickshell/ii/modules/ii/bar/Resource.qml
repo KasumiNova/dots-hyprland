@@ -10,8 +10,11 @@ Item {
     property int warningThreshold: 100
     property bool shown: true
     clip: true
-    visible: width > 0 && height > 0
-    implicitWidth: resourceRowLayout.x < 0 ? 0 : resourceRowLayout.implicitWidth
+    visible: shown || implicitWidth > 0
+    implicitWidth: shown ? resourceRowLayout.implicitWidth : 0
+    Layout.minimumWidth: 0
+    Layout.preferredWidth: implicitWidth
+    Layout.maximumWidth: implicitWidth
     implicitHeight: Appearance.sizes.barHeight
     property bool warning: percentage * 100 >= warningThreshold
 
@@ -57,6 +60,7 @@ Item {
             TextMetrics {
                 id: fullPercentageTextMetrics
                 text: "100"
+                font.family: Appearance.font.family.numbers
                 font.pixelSize: Appearance.font.pixelSize.small
             }
 
@@ -84,9 +88,9 @@ Item {
 
     Behavior on implicitWidth {
         NumberAnimation {
-            duration: Appearance.animation.elementMove.duration
-            easing.type: Appearance.animation.elementMove.type
-            easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
+            duration: Appearance.animation.elementResize.duration
+            easing.type: Appearance.animation.elementResize.type
+            easing.bezierCurve: Appearance.animation.elementResize.bezierCurve
         }
     }
 }
