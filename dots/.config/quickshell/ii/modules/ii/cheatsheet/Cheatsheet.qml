@@ -12,6 +12,7 @@ import Quickshell.Hyprland
 
 Scope { // Scope
     id: root
+    property bool cheatsheetOpen: false
     property var tabButtonList: [
         {
             "icon": "keyboard",
@@ -23,146 +24,200 @@ Scope { // Scope
         },
     ]
 
-    Loader {
-        id: cheatsheetLoader
-        active: false
+    PanelWindow { // Window (kept warm like Overview for instant toggle)
+        id: cheatsheetRoot
+        visible: root.cheatsheetOpen
 
-        sourceComponent: PanelWindow { // Window
-            id: cheatsheetRoot
-            visible: cheatsheetLoader.active
+        anchors {
+            top: true
+            bottom: true
+            left: true
+            right: true
+        }
 
-            anchors {
-                top: true
-                bottom: true
-                left: true
-                right: true
-            }
+        function hide() {
+            root.cheatsheetOpen = false;
+        }
+        exclusiveZone: 0
+        implicitWidth: cheatsheetBackground.width + Appearance.sizes.elevationMargin * 2
+        implicitHeight: cheatsheetBackground.height + Appearance.sizes.elevationMargin * 2
+        WlrLayershell.namespace: "quickshell:cheatsheet"
+        WlrLayershell.keyboardFocus: root.cheatsheetOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        color: "transparent"
 
-            function hide() {
-                cheatsheetLoader.active = false;
-            }
-            exclusiveZone: 0
-            implicitWidth: cheatsheetBackground.width + Appearance.sizes.elevationMargin * 2
-            implicitHeight: cheatsheetBackground.height + Appearance.sizes.elevationMargin * 2
-            WlrLayershell.namespace: "quickshell:cheatsheet"
-            // Setting this value makes it take its sweet time to open
-            // WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-            color: "transparent"
+        mask: Region {
+            item: root.cheatsheetOpen ? cheatsheetBackground : null
+        }
 
-            mask: Region {
-                item: cheatsheetBackground
-            }
-
-            Component.onCompleted: {
+        onVisibleChanged: {
+            if (visible) {
                 GlobalFocusGrab.addDismissable(cheatsheetRoot);
-            }
-            Component.onDestruction: {
+                Qt.callLater(() => {
+                    if (!root.cheatsheetOpen)
+                        return;
+                    if (swipeView.currentIndex === 0) {
+                        keybindsPage.focusSearch();
+                    } else {
+                        cheatsheetBackground.forceActiveFocus();
+                    }
+                });
+            } else {
                 GlobalFocusGrab.removeDismissable(cheatsheetRoot);
+                keybindsPage.resetSearch();
             }
-            Connections {
-                target: GlobalFocusGrab
-                function onDismissed() {
+        }
+        Component.onDestruction: {
+            GlobalFocusGrab.removeDismissable(cheatsheetRoot);
+        }
+        Connections {
+            target: GlobalFocusGrab
+            function onDismissed() {
+                cheatsheetRoot.hide();
+            }
+        }
+
+        // Background
+        StyledRectangularShadow {
+            target: cheatsheetBackground
+            visible: root.cheatsheetOpen
+        }
+        Rectangle {
+            id: cheatsheetBackground
+            visible: root.cheatsheetOpen
+            anchors.centerIn: parent
+            color: Appearance.colors.colLayer0
+            border.width: 1
+            border.color: Appearance.colors.colLayer0Border
+            radius: Appearance.rounding.large
+            property real padding: 20
+            implicitWidth: cheatsheetColumnLayout.implicitWidth + padding * 2
+            implicitHeight: cheatsheetColumnLayout.implicitHeight + padding * 2
+
+            function cycleTab(delta) {
+                const len = root.tabButtonList.length;
+                tabBar.setCurrentIndex((tabBar.currentIndex + delta + len) % len);
+            }
+
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Escape) {
+                    if (swipeView.currentIndex === 0 && keybindsPage.isSearching) {
+                        keybindsPage.clearSearch();
+                    } else {
+                        cheatsheetRoot.hide();
+                    }
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Slash && event.modifiers === Qt.NoModifier) {
+                    tabBar.setCurrentIndex(0);
+                    keybindsPage.focusSearch(false);
+                    event.accepted = true;
+                } else if (event.modifiers === Qt.ControlModifier) {
+                    if (event.key === Qt.Key_F) {
+                        tabBar.setCurrentIndex(0);
+                        keybindsPage.focusSearch(true);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_Tab) {
+                        cheatsheetBackground.cycleTab(1);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_Backtab) {
+                        cheatsheetBackground.cycleTab(-1);
+                        event.accepted = true;
+                    }
+                }
+            }
+
+            RippleButton { // Close button
+                id: closeButton
+                z: 2
+                implicitWidth: 40
+                implicitHeight: 40
+                buttonRadius: Appearance.rounding.full
+                colBackground: Appearance.colors.colLayer1
+                colBackgroundHover: Appearance.colors.colLayer2Hover
+                colRipple: Appearance.colors.colLayer2Active
+                anchors {
+                    top: parent.top
+                    right: parent.right
+                    topMargin: 20
+                    rightMargin: 20
+                }
+
+                onClicked: {
                     cheatsheetRoot.hide();
                 }
-            }
 
-            // Background
-            StyledRectangularShadow {
-                target: cheatsheetBackground
-            }
-            Rectangle {
-                id: cheatsheetBackground
-                anchors.centerIn: parent
-                color: Appearance.colors.colLayer0
-                border.width: 1
-                border.color: Appearance.colors.colLayer0Border
-                radius: Appearance.rounding.windowRounding
-                property real padding: 20
-                implicitWidth: cheatsheetColumnLayout.implicitWidth + padding * 2
-                implicitHeight: cheatsheetColumnLayout.implicitHeight + padding * 2
-
-                Keys.onPressed: event => { // Esc to close
-                    if (event.key === Qt.Key_Escape) {
-                        cheatsheetRoot.hide();
-                    }
-                    if (event.modifiers === Qt.ControlModifier) {
-                        if (event.key === Qt.Key_PageDown) {
-                            tabBar.incrementCurrentIndex();
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_PageUp) {
-                            tabBar.decrementCurrentIndex();
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Tab) {
-                            tabBar.setCurrentIndex((tabBar.currentIndex + 1) % root.tabButtonList.length);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Backtab) {
-                            tabBar.setCurrentIndex((tabBar.currentIndex - 1 + root.tabButtonList.length) % root.tabButtonList.length);
-                            event.accepted = true;
-                        }
-                    }
-                }
-
-                RippleButton { // Close button
-                    id: closeButton
-                    focus: cheatsheetRoot.visible
-                    implicitWidth: 40
-                    implicitHeight: 40
-                    buttonRadius: Appearance.rounding.full
-                    anchors {
-                        top: parent.top
-                        right: parent.right
-                        topMargin: 20
-                        rightMargin: 20
-                    }
-
-                    onClicked: {
-                        cheatsheetRoot.hide();
-                    }
-
-                    contentItem: MaterialSymbol {
-                        anchors.centerIn: parent
-                        horizontalAlignment: Text.AlignHCenter
-                        font.pixelSize: Appearance.font.pixelSize.title
-                        text: "close"
-                    }
-                }
-
-                ColumnLayout { // Real content
-                    id: cheatsheetColumnLayout
+                contentItem: MaterialSymbol {
                     anchors.centerIn: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: Appearance.font.pixelSize.title
+                    color: Appearance.colors.colOnSurfaceVariant
+                    text: "close"
+                }
+            }
+
+            ColumnLayout { // Real content
+                id: cheatsheetColumnLayout
+                anchors.centerIn: parent
+                spacing: 12
+
+                Toolbar {
+                    Layout.alignment: Qt.AlignHCenter
+                    enableShadow: false
+                    ToolbarTabBar {
+                        id: tabBar
+                        tabButtonList: root.tabButtonList
+
+                        Synchronizer on currentIndex {
+                            property alias source: swipeView.currentIndex
+                        }
+                    }
+                }
+
+                SwipeView { // Content pages
+                    id: swipeView
+                    Layout.topMargin: 2
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                     spacing: 10
-
-                    Toolbar {
-                        Layout.alignment: Qt.AlignHCenter
-                        enableShadow: false
-                        ToolbarTabBar {
-                            id: tabBar
-                            tabButtonList: root.tabButtonList
-
-                            Synchronizer on currentIndex {
-                                property alias source: swipeView.currentIndex
-                            }
+                    currentIndex: Persistent.states.cheatsheet.tabIndex
+                    onCurrentIndexChanged: {
+                        Persistent.states.cheatsheet.tabIndex = currentIndex;
+                        if (!root.cheatsheetOpen)
+                            return;
+                        if (currentIndex === 0) {
+                            Qt.callLater(() => keybindsPage.focusSearch());
+                        } else {
+                            cheatsheetBackground.forceActiveFocus();
                         }
                     }
 
-                    SwipeView { // Content pages
-                        id: swipeView
-                        Layout.topMargin: 5
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        spacing: 10
-                        currentIndex: Persistent.states.cheatsheet.tabIndex
-                        onCurrentIndexChanged: {
-                            Persistent.states.cheatsheet.tabIndex = currentIndex;
+                    implicitWidth: Math.max(keybindsPage.implicitWidth, periodicTablePage.implicitWidth)
+                    implicitHeight: Math.max(keybindsPage.implicitHeight, periodicTablePage.implicitHeight)
+
+                    clip: true
+
+                    CheatsheetKeybinds {
+                        id: keybindsPage
+                        onCloseRequested: cheatsheetRoot.hide()
+                        onTabCycleRequested: delta => cheatsheetBackground.cycleTab(delta)
+                    }
+
+                    Item {
+                        id: periodicTablePage
+                        implicitWidth: periodicTableLoader.item ? periodicTableLoader.item.implicitWidth : keybindsPage.implicitWidth
+                        implicitHeight: periodicTableLoader.item ? periodicTableLoader.item.implicitHeight : keybindsPage.implicitHeight
+
+                        Loader {
+                            id: periodicTableLoader
+                            anchors.fill: parent
+                            property bool loadedOnce: false
+                            active: loadedOnce || (root.cheatsheetOpen && swipeView.currentIndex === 1)
+                            asynchronous: true
+                            onStatusChanged: {
+                                if (status === Loader.Ready)
+                                    loadedOnce = true;
+                            }
+                            sourceComponent: CheatsheetPeriodicTable {}
                         }
-
-                        implicitWidth: Math.max.apply(null, contentChildren.map(child => child.implicitWidth || 0))
-                        implicitHeight: Math.max.apply(null, contentChildren.map(child => child.implicitHeight || 0))
-
-                        clip: true
-
-                        CheatsheetKeybinds {}
-                        CheatsheetPeriodicTable {}
                     }
                 }
             }
@@ -173,15 +228,15 @@ Scope { // Scope
         target: "cheatsheet"
 
         function toggle(): void {
-            cheatsheetLoader.active = !cheatsheetLoader.active;
+            root.cheatsheetOpen = !root.cheatsheetOpen;
         }
 
         function close(): void {
-            cheatsheetLoader.active = false;
+            root.cheatsheetOpen = false;
         }
 
         function open(): void {
-            cheatsheetLoader.active = true;
+            root.cheatsheetOpen = true;
         }
     }
 
@@ -190,7 +245,7 @@ Scope { // Scope
         description: "Toggles cheatsheet on press"
 
         onPressed: {
-            cheatsheetLoader.active = !cheatsheetLoader.active;
+            root.cheatsheetOpen = !root.cheatsheetOpen;
         }
     }
 
@@ -199,7 +254,7 @@ Scope { // Scope
         description: "Opens cheatsheet on press"
 
         onPressed: {
-            cheatsheetLoader.active = true;
+            root.cheatsheetOpen = true;
         }
     }
 
@@ -208,7 +263,7 @@ Scope { // Scope
         description: "Closes cheatsheet on press"
 
         onPressed: {
-            cheatsheetLoader.active = false;
+            root.cheatsheetOpen = false;
         }
     }
 }

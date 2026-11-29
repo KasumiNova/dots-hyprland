@@ -13,6 +13,10 @@ Rectangle {
     property real borderRadius: 5
     property real pixelSize: Appearance.font.pixelSize.smaller
     property color keyColor: Appearance.m3colors.m3surfaceContainerLow
+    property color textColor: Appearance.colors.colOnLayer0
+    property real minWidth: 0
+    property int fontWeight: Font.Normal
+
     implicitWidth: keyFace.implicitWidth + borderWidth * 2
     implicitHeight: keyFace.implicitHeight + borderWidth * 2 + extraBottomBorderWidth
     radius: borderRadius
@@ -27,17 +31,19 @@ Rectangle {
             rightMargin: borderWidth
             bottomMargin: extraBottomBorderWidth + borderWidth
         }
-        implicitWidth: keyText.implicitWidth + horizontalPadding * 2
+        implicitWidth: Math.max(root.minWidth, keyText.implicitWidth + horizontalPadding * 2)
         implicitHeight: keyText.implicitHeight + verticalPadding * 2
         color: keyColor
-        radius: borderRadius - borderWidth
+        radius: Math.max(0, borderRadius - borderWidth)
 
         StyledText {
             id: keyText
             anchors.centerIn: parent
+            color: root.textColor
             font.family: Appearance.font.family.monospace
             font.pixelSize: root.pixelSize
-            text: key
+            font.weight: root.fontWeight
+            text: root.key
         }
     }
 }
