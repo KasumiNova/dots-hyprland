@@ -62,7 +62,7 @@ PanelWindow {
         return a.floating ? -1 : 1;
     })
     readonly property var layers: HyprlandData.layers
-    readonly property real falsePositivePreventionRatio: 0.5
+    readonly property real falsePositivePreventionRatio: 0.75
 
     // Screen & interaction vars
     readonly property HyprlandMonitor hyprlandMonitor: Hyprland.monitorFor(screen)
@@ -138,11 +138,26 @@ PanelWindow {
         root.regionHeight = root.targetedRegionHeight + padding * 2;
     }
 
+    function pickSmallestContaining(regions, x, y) {
+        let best = null;
+        let bestArea = Infinity;
+        for (let i = 0; i < regions.length; ++i) {
+            const region = regions[i];
+            if (region.at[0] <= x && x <= region.at[0] + region.size[0]
+                && region.at[1] <= y && y <= region.at[1] + region.size[1]) {
+                const area = region.size[0] * region.size[1];
+                if (area < bestArea) {
+                    best = region;
+                    bestArea = area;
+                }
+            }
+        }
+        return best;
+    }
+
     function updateTargetedRegion(x, y) {
-        // Image regions
-        const clickedRegion = root.imageRegions.find(region => {
-            return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
-        });
+        // Image/UI content regions (smallest containing region wins for nested elements)
+        const clickedRegion = root.pickSmallestContaining(root.imageRegions, x, y);
         if (clickedRegion) {
             root.targetedRegionX = clickedRegion.at[0];
             root.targetedRegionY = clickedRegion.at[1];
@@ -152,9 +167,7 @@ PanelWindow {
         }
 
         // Layer regions
-        const clickedLayer = root.layerRegions.find(region => {
-            return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
-        });
+        const clickedLayer = root.pickSmallestContaining(root.layerRegions, x, y);
         if (clickedLayer) {
             root.targetedRegionX = clickedLayer.at[0];
             root.targetedRegionY = clickedLayer.at[1];
@@ -164,9 +177,7 @@ PanelWindow {
         }
 
         // Window regions
-        const clickedWindow = root.windowRegions.find(region => {
-            return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
-        });
+        const clickedWindow = root.pickSmallestContaining(root.windowRegions, x, y);
         if (clickedWindow) {
             root.targetedRegionX = clickedWindow.at[0];
             root.targetedRegionY = clickedWindow.at[1];
@@ -240,9 +251,10 @@ PanelWindow {
     Process {
         id: imageDetectionProcess
         command: ["bash", "-c", `bash ${Directories.scriptPath}/images/find-regions-venv.sh `
-            + `--hyprctl ` 
-            + `--image '${StringUtils.shellSingleQuoteEscape(root.screenshotPath)}' ` 
-            + `--max-width ${Math.round(root.screen.width * root.falsePositivePreventionRatio)} ` 
+            + `--hyprctl `
+            + `--image '${StringUtils.shellSingleQuoteEscape(root.screenshotPath)}' `
+            + `--scale ${root.monitorScale} `
+            + `--max-width ${Math.round(root.screen.width * root.falsePositivePreventionRatio)} `
             + `--max-height ${Math.round(root.screen.height * root.falsePositivePreventionRatio)} `]
         stdout: StdioCollector {
             id: imageDimensionCollector
@@ -522,7 +534,7 @@ PanelWindow {
                     && root.targetedRegionWidth === modelData.size[0]
                     && root.targetedRegionHeight === modelData.size[1])
 
-                opacity: (root.dragging || root.draggedAway) ? 0 : root.contentRegionOpacity
+                opacity: (root.dragging || root.draggedAway) ? 0 : (targeted ? root.contentRegionOpacity : root.contentRegionOpacity * 0.22)
                 borderColor: root.imageBorderColor
                 fillColor: targeted ? root.imageFillColor : "transparent"
                 text: Translation.tr("Content region")

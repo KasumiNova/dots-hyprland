@@ -61,16 +61,14 @@ Singleton {
         });
     }
 
-    function filterImageRegions(regions, windowRegions, threshold = 0.1) {
-        // Remove image regions that overlap too much with any window region
-        let filtered = regions.filter(region => {
+    function filterImageRegions(regions, windowRegions, threshold = 0.75) {
+        // Only drop regions that essentially duplicate an entire window; keep nested cards/thumbnails
+        return regions.filter(region => {
             for (let i = 0; i < windowRegions.length; ++i) {
                 if (intersectionOverUnion(region, windowRegions[i]) > threshold)
                     return false;
             }
             return true;
         });
-        // Remove overlapping image regions, keep only the smaller one
-        return filterOverlappingImageRegions(filtered);
     }
 }

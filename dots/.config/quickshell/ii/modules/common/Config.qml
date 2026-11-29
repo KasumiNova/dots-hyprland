@@ -479,6 +479,9 @@ Singleton {
                 property JsonObject annotation: JsonObject {
                     property bool useSatty: false
                 }
+                property JsonObject vision: JsonObject {
+                    property bool keepResident: false
+                }
             }
 
             property JsonObject resources: JsonObject {

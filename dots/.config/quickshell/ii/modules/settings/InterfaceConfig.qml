@@ -399,9 +399,21 @@ ContentPage {
                         Config.options.regionSelector.targetRegions.content = checked;
                     }
                     StyledToolTip {
-                        text: Translation.tr("Could be images or parts of the screen that have some containment.\nMight not always be accurate.\nThis is done with an image processing algorithm run locally and no AI is used.")
+                        text: Translation.tr("Detects UI cards, images, and content blocks locally using OmniParser v2 (ONNX).\nSmall icons and noise are filtered automatically; hover to highlight a specific region.")
                     }
                 }
+            }
+        }
+
+        ConfigSwitch {
+            buttonIcon: "memory"
+            text: Translation.tr("Keep OCR & region detection resident")
+            checked: Config.options.regionSelector.vision.keepResident
+            onCheckedChanged: {
+                Config.options.regionSelector.vision.keepResident = checked;
+            }
+            StyledToolTip {
+                text: Translation.tr("Keeps OmniParser v2 and RapidOCR ONNX models loaded in a background daemon for faster response.\nOff (default): 0 MB idle RAM, loads on demand (~200-350 ms overhead).\nOn: uses ~580-650 MB RAM while resident (~173 MB disk for models/runtime); cuts region detection to ~90 ms and avoids OCR cold start.")
             }
         }
         

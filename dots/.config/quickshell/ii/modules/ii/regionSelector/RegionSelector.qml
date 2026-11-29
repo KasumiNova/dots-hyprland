@@ -49,6 +49,18 @@ Scope {
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
 
+    // Optional resident ONNX vision daemon (OmniParser v2 + RapidOCR), off by default
+    Process {
+        id: visionDaemonProc
+        running: Config.options.regionSelector.vision.keepResident
+        command: ["bash", `${Directories.scriptPath}/images/vision-daemon-venv.sh`]
+        onExited: (exitCode, exitStatus) => {
+            if (Config.options.regionSelector.vision.keepResident && exitCode !== 0) {
+                console.warn(`[Region Selector] Vision daemon exited unexpectedly with code ${exitCode}`);
+            }
+        }
+    }
+
     Variants {
         model: Quickshell.screens
         delegate: Loader {
