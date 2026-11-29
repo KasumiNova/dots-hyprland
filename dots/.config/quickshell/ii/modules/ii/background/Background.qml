@@ -53,6 +53,7 @@ Variants {
         property real effectiveWallpaperScale: minSuitableScale * parallaxRation
         property int wallpaperWidth: modelData.width // Some reasonable init value, to be updated
         property int wallpaperHeight: modelData.height // Some reasonable init value, to be updated
+        property string sizedWallpaperPath: ""
         property real scaledWallpaperWidth: wallpaperWidth * effectiveWallpaperScale
         property real scaledWallpaperHeight: wallpaperHeight * effectiveWallpaperScale
         property real parallaxTotalPixelsX: Math.max(0, scaledWallpaperWidth - screen.width)
@@ -92,6 +93,12 @@ Variants {
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
         }
 
+        Component.onCompleted: {
+            if (bgRoot.wallpaperPath && bgRoot.sizedWallpaperPath !== bgRoot.wallpaperPath) {
+                bgRoot.updateZoomScale();
+            }
+        }
+
         onWallpaperPathChanged: {
             bgRoot.updateZoomScale();
             // Clock position gets updated after zoom scale is updated
@@ -99,27 +106,104 @@ Variants {
 
         // Wallpaper zoom scale
         function updateZoomScale() {
-            getWallpaperSizeProc.path = bgRoot.wallpaperPath;
-            getWallpaperSizeProc.running = true;
+            const targetPath = bgRoot.wallpaperPath;
+            if (!targetPath) {
+                getWallpaperSizeProc.pendingPath = "";
+                bgRoot.sizedWallpaperPath = "";
+                if (getWallpaperSizeProc.running) {
+                    getWallpaperSizeProc.running = false;
+                }
+                return;
+            }
+            if (getWallpaperSizeProc.running) {
+                if (getWallpaperSizeProc.activePath === targetPath) {
+                    getWallpaperSizeProc.pendingPath = "";
+                    return;
+                }
+                getWallpaperSizeProc.pendingPath = targetPath;
+                getWallpaperSizeProc.running = false;
+                return;
+            }
+            getWallpaperSizeProc.startProbe(targetPath);
         }
         Process {
             id: getWallpaperSizeProc
-            property string path: bgRoot.wallpaperPath
-            command: ["magick", "identify", "-format", "%w %h", path]
-            stdout: StdioCollector {
-                id: wallpaperSizeOutputCollector
-                onStreamFinished: {
-                    const output = wallpaperSizeOutputCollector.text;
-                    const [width, height] = output.split(" ").map(Number);
-                    const [screenWidth, screenHeight] = [bgRoot.screen.width, bgRoot.screen.height];
+            property string activePath: ""
+            property string pendingPath: ""
+            property bool streamDone: false
+            property bool exitedDone: false
+            property int lastExitCode: -1
+            property string lastOutput: ""
+            command: ["magick", "identify", "-format", "%w %h", activePath]
+
+            function startProbe(targetPath) {
+                activePath = targetPath;
+                pendingPath = "";
+                streamDone = false;
+                exitedDone = false;
+                lastExitCode = -1;
+                lastOutput = "";
+                running = true;
+            }
+
+            function finishIfReady() {
+                if (!exitedDone || !streamDone)
+                    return;
+                const finishedPath = activePath;
+                const nextPath = pendingPath;
+                activePath = "";
+                pendingPath = "";
+
+                if (nextPath && nextPath === bgRoot.wallpaperPath) {
+                    startProbe(nextPath);
+                    return;
+                }
+                if (!finishedPath || finishedPath !== bgRoot.wallpaperPath)
+                    return;
+
+                const [screenWidth, screenHeight] = [bgRoot.screen.width, bgRoot.screen.height];
+                const [width, height] = lastOutput.split(/\s+/).map(Number);
+                if (lastExitCode === 0 && Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
                     bgRoot.wallpaperWidth = width;
                     bgRoot.wallpaperHeight = height;
-
                     // Perfect image; scale = 1
                     // Small picture; scale > 1; will zoom in the picture
                     // Big picture; scale < 1; will zoom out the picture
                     // Choose max number so every side will fit
                     bgRoot.minSuitableScale = Math.max(screenWidth / width, screenHeight / height);
+                } else {
+                    console.warn("[Background] Failed to inspect wallpaper dimensions:", finishedPath, "exitCode=", lastExitCode, "output=", lastOutput);
+                    bgRoot.wallpaperWidth = screenWidth;
+                    bgRoot.wallpaperHeight = screenHeight;
+                    bgRoot.minSuitableScale = 1;
+                }
+                bgRoot.sizedWallpaperPath = finishedPath;
+            }
+
+            onRunningChanged: {
+                if (!running && activePath !== "") {
+                    Qt.callLater(() => {
+                        if (!running && activePath !== "" && (!exitedDone || !streamDone)) {
+                            exitedDone = true;
+                            streamDone = true;
+                            finishIfReady();
+                        }
+                    });
+                }
+            }
+
+            onExited: (exitCode, exitStatus) => {
+                lastExitCode = exitCode;
+                exitedDone = true;
+                finishIfReady();
+            }
+
+            stdout: StdioCollector {
+                id: wallpaperSizeOutputCollector
+                onStreamFinished: {
+                    getWallpaperSizeProc.lastOutput = wallpaperSizeOutputCollector.text.trim();
+                    getWallpaperSizeProc.streamDone = true;
+                    getWallpaperSizeProc.finishIfReady();
                 }
             }
         }
@@ -132,7 +216,7 @@ Variants {
                 id: wallpaper
                 visible: opacity > 0 && !blurLoader.active
                 opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo) ? 1 : 0
-                cache: false
+                cache: !bgRoot.wallpaperIsVideo
                 smooth: false
 
                 property int workspaceIndex: (bgRoot.monitor.activeWorkspace?.id ?? 1) - 1
@@ -180,7 +264,7 @@ Variants {
                     return - bgRoot.parallaxTotalPixelsY * usedFractionY;
                 }
 
-                source: bgRoot.wallpaperSafetyTriggered ? "" : bgRoot.wallpaperPath
+                source: bgRoot.wallpaperSafetyTriggered ? "" : bgRoot.sizedWallpaperPath
                 fillMode: Image.PreserveAspectCrop
                 Behavior on x {
                     NumberAnimation {

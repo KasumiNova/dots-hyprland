@@ -22,6 +22,13 @@ Item {
     ShapeCanvas {
         id: shapeCanvas
         anchors.fill: parent
+        property bool _initialized: false
+        Component.onCompleted: Qt.callLater(() => { _initialized = true; })
+        animation: NumberAnimation {
+            duration: shapeCanvas._initialized ? Appearance.animation.elementMoveSmall.duration : 0
+            easing.type: Appearance.animation.elementMoveSmall.type
+            easing.bezierCurve: Appearance.animation.elementMoveSmall.bezierCurve
+        }
         roundedPolygon: switch(sides) {
             case 0: return MaterialShapes.getCircle();
             case 1: return MaterialShapes.getCircle();
