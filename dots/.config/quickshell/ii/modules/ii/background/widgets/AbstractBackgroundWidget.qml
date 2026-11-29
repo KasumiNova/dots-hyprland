@@ -18,22 +18,67 @@ AbstractWidget {
     property bool visibleWhenLocked: false
     property var configEntry: Config.options.background.widgets[configEntryName]
     property string placementStrategy: configEntry.placementStrategy
+    property bool useWindowPositioning: false
+    property bool isWindowDragging: false
+    property real _dragStartX: 0
+    property real _dragStartY: 0
+    property real _dragLastCommitMs: 0
     property real targetX: Math.max(0, Math.min(configEntry.x, scaledScreenWidth - width))
-    property real targetY : Math.max(0, Math.min(configEntry.y, scaledScreenHeight - height))
-    x: targetX
-    y: targetY
+    property real targetY: Math.max(0, Math.min(configEntry.y, scaledScreenHeight - height))
+    property real effectiveX: targetX
+    property real effectiveY: targetY
+    x: useWindowPositioning ? 0 : effectiveX
+    y: useWindowPositioning ? 0 : effectiveY
+    animateXPos: !useWindowPositioning
+    animateYPos: !useWindowPositioning
     visible: opacity > 0
     opacity: (GlobalStates.screenLocked && !visibleWhenLocked) ? 0 : 1
     Behavior on opacity {
         animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
     }
-    scale: (draggable && containsPress) ? 1.05 : 1
+    scale: (draggable && containsPress && !useWindowPositioning) ? 1.05 : 1
     Behavior on scale {
         animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
     }
 
-    draggable: placementStrategy === "free"
+    draggable: placementStrategy === "free" && !GlobalStates.screenLocked
+    drag.target: (!useWindowPositioning && draggable) ? root : undefined
+    onPressed: mouse => {
+        if (useWindowPositioning && draggable) {
+            _dragStartX = mouse.x;
+            _dragStartY = mouse.y;
+            _dragLastCommitMs = 0;
+            isWindowDragging = true;
+        }
+    }
+    onPositionChanged: mouse => {
+        if (!useWindowPositioning || !isWindowDragging)
+            return;
+        // Pace layer-shell margin updates to ~60Hz so the compositor finishes moving
+        // the surface between samples instead of accumulating stale local coordinates.
+        const now = Date.now();
+        if (now - _dragLastCommitMs < 16)
+            return;
+        _dragLastCommitMs = now;
+        const dx = mouse.x - _dragStartX;
+        const dy = mouse.y - _dragStartY;
+        const maxX = Math.max(0, scaledScreenWidth - width);
+        const maxY = Math.max(0, scaledScreenHeight - height);
+        root.targetX = Math.max(0, Math.min(root.targetX + dx, maxX));
+        root.targetY = Math.max(0, Math.min(root.targetY + dy, maxY));
+    }
+    onCanceled: {
+        isWindowDragging = false;
+    }
     onReleased: {
+        if (useWindowPositioning) {
+            if (isWindowDragging) {
+                isWindowDragging = false;
+                configEntry.x = root.targetX;
+                configEntry.y = root.targetY;
+            }
+            return;
+        }
         root.targetX = root.x;
         root.targetY = root.y;
         configEntry.x = root.targetX;
@@ -93,8 +138,10 @@ AbstractWidget {
                 const parsedContent = JSON.parse(output);
                 root.dominantColor = parsedContent.dominant_color || Appearance.colors.colPrimary;
                 if (root.placementStrategy === "free") return;
-                root.targetX = parsedContent.center_x * root.wallpaperScale - root.width / 2;
-                root.targetY  = parsedContent.center_y * root.wallpaperScale - root.height / 2;
+                const maxX = Math.max(0, root.scaledScreenWidth - root.width);
+                const maxY = Math.max(0, root.scaledScreenHeight - root.height);
+                root.targetX = Math.max(0, Math.min(parsedContent.center_x * root.wallpaperScale - root.width / 2, maxX));
+                root.targetY = Math.max(0, Math.min(parsedContent.center_y * root.wallpaperScale - root.height / 2, maxY));
             }
         }
     }

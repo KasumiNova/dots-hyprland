@@ -5,7 +5,6 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
-import qs.modules.common.widgets.widgetCanvas
 import qs.modules.ii.background.widgets
 
 AbstractBackgroundWidget {
@@ -19,18 +18,19 @@ AbstractBackgroundWidget {
     readonly property string clockStyle: GlobalStates.screenLocked ? Config.options.background.widgets.clock.styleLocked : Config.options.background.widgets.clock.style
     readonly property bool forceCenter: (GlobalStates.screenLocked && Config.options.lock.centerClock)
     readonly property bool shouldShow: (!Config.options.background.widgets.clock.showOnlyWhenLocked || GlobalStates.screenLocked)
+    visible: shouldShow && opacity > 0
     property bool wallpaperSafetyTriggered: false
     needsColText: clockStyle === "digital"
-    x: forceCenter ? ((root.screenWidth - root.width) / 2) : targetX
-    y: forceCenter ? ((root.screenHeight - root.height) / 2) : targetY
+    effectiveX: forceCenter ? ((root.screenWidth - root.width) / 2) : targetX
+    effectiveY: forceCenter ? ((root.screenHeight - root.height) / 2) : targetY
     visibleWhenLocked: true
 
     property var textHorizontalAlignment: {
         if (!Config.options.background.widgets.clock.digital.adaptiveAlignment || root.forceCenter || Config.options.background.widgets.clock.digital.vertical) 
             return Text.AlignHCenter;
-        if (root.x < root.scaledScreenWidth / 3)
+        if (root.effectiveX < root.scaledScreenWidth / 3)
             return Text.AlignLeft;
-        if (root.x > root.scaledScreenWidth * 2 / 3)
+        if (root.effectiveX > root.scaledScreenWidth * 2 / 3)
             return Text.AlignRight;
         return Text.AlignHCenter;
     }

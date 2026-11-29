@@ -4,10 +4,8 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
-import qs.modules.common.widgets.widgetCanvas
 import qs.modules.common.functions as CF
 import QtQuick
-import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
@@ -22,13 +20,17 @@ Variants {
     id: root
     model: Quickshell.screens
 
-    PanelWindow {
-        id: bgRoot
-
+    Scope {
+        id: monitorScope
         required property var modelData
 
+        PanelWindow {
+            id: bgRoot
+
+            property var modelData: monitorScope.modelData
+
         // Hide when fullscreen
-        property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && workspace.monitor.name == monitor.name)
+        property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && workspace.monitor.name == monitor?.name)
         property var activeWorkspaceWithFullscreen: workspacesForMonitor.filter(workspace => ((workspace.toplevels.values.filter(window => window.wayland?.fullscreen)[0] != undefined) && workspace.active))[0]
         visible: GlobalStates.screenLocked || (!(activeWorkspaceWithFullscreen != undefined)) || !Config?.options.background.hideWhenFullscreen
 
@@ -72,10 +74,11 @@ Variants {
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
         }
 
-        // Layer props
+        // Layer props: keep wallpaper strictly below widget windows in both states
+        // (Background < Bottom on desktop; Top < Overlay on lock screen) to avoid Z-order races.
         screen: modelData
         exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: (GlobalStates.screenLocked && !scaleAnim.running) ? WlrLayer.Overlay : WlrLayer.Bottom
+        WlrLayershell.layer: (GlobalStates.screenLocked && !scaleAnim.running) ? WlrLayer.Top : WlrLayer.Background
         // WlrLayershell.layer: WlrLayer.Bottom
         WlrLayershell.namespace: "quickshell:background"
         anchors {
@@ -311,58 +314,59 @@ Variants {
                     }
                 }
             }
+        }
 
-            WidgetCanvas {
-                id: widgetCanvas
-                width: parent.width
-                height: parent.height
-                readonly property real parallaxFactor: {
-                    var f = Config.options.background.parallax.widgetsFactor;
-                    return f / bgRoot.parallaxRation;
+        readonly property real widgetParallaxFactor: Config.options.background.parallax.widgetsFactor / bgRoot.parallaxRation
+        readonly property real widgetParallaxX: (wallpaper.x - (bgRoot.screen.width - wallpaper.width) / 2) * widgetParallaxFactor * (GlobalStates.screenLocked ? 0 : 1)
+        readonly property real widgetParallaxY: (wallpaper.y - (bgRoot.screen.height - wallpaper.height) / 2) * widgetParallaxFactor * (GlobalStates.screenLocked ? 0 : 1)
+        readonly property bool blurScaleAnimating: scaleAnim.running
+    }
+
+        LazyLoader {
+            id: weatherWindowLoader
+            active: Config.options.background.widgets.weather.enable
+            component: BackgroundWidgetWindow {
+                screen: monitorScope.modelData
+                layerNamespace: "quickshell:backgroundWeather"
+                wallpaperVisible: bgRoot.visible
+                parallaxX: bgRoot.widgetParallaxX
+                parallaxY: bgRoot.widgetParallaxY
+                blurScaleAnimating: bgRoot.blurScaleAnimating
+                widgetItem: weatherWidget
+
+                WeatherWidget {
+                    id: weatherWidget
+                    useWindowPositioning: true
+                    screenWidth: bgRoot.screen.width
+                    screenHeight: bgRoot.screen.height
+                    scaledScreenWidth: bgRoot.screen.width
+                    scaledScreenHeight: bgRoot.screen.height
+                    wallpaperScale: 1
                 }
-                readonly property real baseWallpaperOffsetX: (bgRoot.screen.width - wallpaper.width) / 2
-                readonly property real baseWallpaperOffsetY: (bgRoot.screen.height - wallpaper.height) / 2
-                readonly property real wallpaperTotalOffsetX: wallpaper.x - baseWallpaperOffsetX
-                readonly property real wallpaperTotalOffsetY: wallpaper.y - baseWallpaperOffsetY
-                readonly property bool locked: GlobalStates.screenLocked
-                x: wallpaperTotalOffsetX * parallaxFactor * !locked
-                y: wallpaperTotalOffsetY * parallaxFactor * !locked
+            }
+        }
 
-                transitions: Transition {
-                    PropertyAnimation {
-                        properties: "width,height"
-                        duration: Appearance.animation.elementMove.duration
-                        easing.type: Appearance.animation.elementMove.type
-                        easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
-                    }
-                    AnchorAnimation {
-                        duration: Appearance.animation.elementMove.duration
-                        easing.type: Appearance.animation.elementMove.type
-                        easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
-                    }
-                }
+        LazyLoader {
+            id: clockWindowLoader
+            active: Config.options.background.widgets.clock.enable
+            component: BackgroundWidgetWindow {
+                screen: monitorScope.modelData
+                layerNamespace: "quickshell:backgroundClock"
+                wallpaperVisible: bgRoot.visible
+                parallaxX: bgRoot.widgetParallaxX
+                parallaxY: bgRoot.widgetParallaxY
+                blurScaleAnimating: bgRoot.blurScaleAnimating
+                widgetItem: clockWidget
 
-                FadeLoader {
-                    shown: Config.options.background.widgets.weather.enable
-                    sourceComponent: WeatherWidget {
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.clock.enable
-                    sourceComponent: ClockWidget {
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                        wallpaperSafetyTriggered: bgRoot.wallpaperSafetyTriggered
-                    }
+                ClockWidget {
+                    id: clockWidget
+                    useWindowPositioning: true
+                    screenWidth: bgRoot.screen.width
+                    screenHeight: bgRoot.screen.height
+                    scaledScreenWidth: bgRoot.screen.width
+                    scaledScreenHeight: bgRoot.screen.height
+                    wallpaperScale: 1
+                    wallpaperSafetyTriggered: bgRoot.wallpaperSafetyTriggered
                 }
             }
         }

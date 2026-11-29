@@ -1,9 +1,9 @@
 -- put former exec-once commands inside the func and former exec commands outside
 hl.on("hyprland.start", function ()
 
-    -- Bar, wallpaper
+    -- Bar, wallpaper (start persistent StatusNotifierWatcher before qs so reloads/restarts never drop tray icons)
     hl.exec_cmd("bash $HOME/.config/hypr/hyprland/scripts/start_geoclue_agent.sh")
-    hl.exec_cmd("qs -c $qsConfig")
+    hl.exec_cmd("bash -c 'systemctl --user start quickshell-sni-watcher.service || true; exec qs -c $qsConfig'")
     hl.exec_cmd("bash $HOME/.config/hypr/custom/scripts/__restore_video_wallpaper.sh")
 
     -- Core components (authentication, lock screen, notification daemon)

@@ -1,0 +1,16 @@
+[Unit]
+Description=Persistent StatusNotifierWatcher for Quickshell system tray
+PartOf=graphical-session.target
+After=dbus.socket
+
+[Service]
+Type=dbus
+BusName=org.kde.StatusNotifierWatcher
+TimeoutStartSec=3
+ExecStart=/usr/bin/python3 %h/.config/quickshell/ii/scripts/sni-watcher.py
+Restart=on-failure
+RestartSec=1
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=graphical-session.target
