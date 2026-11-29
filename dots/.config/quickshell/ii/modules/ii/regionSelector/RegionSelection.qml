@@ -542,6 +542,12 @@ PanelWindow {
         }
 
         // Controls
+        MouseArea {
+            z: 9
+            visible: regionSelectionControls.visible
+            anchors.fill: regionSelectionControls
+            acceptedButtons: Qt.AllButtons
+        }
         Row {
             id: regionSelectionControls
             z: 10

@@ -818,5 +818,10 @@
   "Edit user keybinds": "编辑用户快捷键",
   "Detects UI cards, images, and content blocks locally using OmniParser v2 (ONNX).\nSmall icons and noise are filtered automatically; hover to highlight a specific region.": "使用本地 OmniParser v2（ONNX）识别界面卡片、图片与内容区域。\n自动过滤细碎小图标与噪点，悬停时精准高亮当前目标块。",
   "Keep OCR & region detection resident": "常驻 OCR 与区域检测服务",
-  "Keeps OmniParser v2 and RapidOCR ONNX models loaded in a background daemon for faster response.\nOff (default): 0 MB idle RAM, loads on demand (~200-350 ms overhead).\nOn: uses ~580-650 MB RAM while resident (~173 MB disk for models/runtime); cuts region detection to ~90 ms and avoids OCR cold start.": "在后台常驻加载 OmniParser v2 与 RapidOCR（ONNX）模型以消除冷启动延迟。\n关闭（默认）：闲置 0 MB 内存，使用时按需加载（额外约 200–350 ms 启动开销）。\n开启：常驻约占用 580–650 MB 内存（模型与运行时磁盘约 173 MB），区域检测降至 ~90 ms 并消除 OCR 冷启动耗时。"
+  "Keeps OmniParser v2 and RapidOCR ONNX models loaded in a background daemon for faster response.\nOff (default): 0 MB idle RAM, loads on demand (~200-350 ms overhead).\nOn: uses ~580-650 MB RAM while resident (~173 MB disk for models/runtime); cuts region detection to ~90 ms and avoids OCR cold start.": "在后台常驻加载 OmniParser v2 与 RapidOCR（ONNX）模型以消除冷启动延迟。\n关闭（默认）：闲置 0 MB 内存，使用时按需加载（额外约 200–350 ms 启动开销）。\n开启：常驻约占用 580–650 MB 内存（模型与运行时磁盘约 173 MB），区域检测降至 ~90 ms 并消除 OCR 冷启动耗时。",
+  "OCR": "OCR",
+  "Copy region (LMB) or annotate (RMB)": "左键复制区域，右键标注",
+  "Recognize text": "识别区域文字",
+  "Search with Google Lens": "使用 Google 智能镜头搜索",
+  "Record region": "录制选定区域"
 }

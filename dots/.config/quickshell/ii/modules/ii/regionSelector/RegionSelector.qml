@@ -69,12 +69,32 @@ Scope {
             active: GlobalStates.regionSelectorOpen
 
             sourceComponent: RegionSelection {
+                id: regionSelection
                 screen: regionSelectorLoader.modelData
                 syncReady: root.allScreensReady
                 onScreenPrepared: root.markScreenReady()
                 onDismiss: root.dismiss()
                 action: root.action
                 selectionMode: root.selectionMode
+                onActionChanged: {
+                    if (root.action !== action)
+                        root.action = action;
+                }
+                onSelectionModeChanged: {
+                    if (root.selectionMode !== selectionMode)
+                        root.selectionMode = selectionMode;
+                }
+                Connections {
+                    target: root
+                    function onActionChanged() {
+                        if (regionSelection.action !== root.action)
+                            regionSelection.action = root.action;
+                    }
+                    function onSelectionModeChanged() {
+                        if (regionSelection.selectionMode !== root.selectionMode)
+                            regionSelection.selectionMode = root.selectionMode;
+                    }
+                }
             }
         }
     }
