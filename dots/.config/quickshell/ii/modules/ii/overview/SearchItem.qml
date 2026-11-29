@@ -240,11 +240,11 @@ RippleButton {
                 text: root.itemComment
             }
             Loader { // Clipboard image preview
+                Layout.fillWidth: true
                 active: root.cliphistRawString && Cliphist.entryIsImage(root.cliphistRawString)
                 sourceComponent: CliphistImage {
-                    Layout.fillWidth: true
                     entry: root.cliphistRawString
-                    maxWidth: contentColumn.width
+                    maxWidth: Math.max(contentColumn.width, 1)
                     maxHeight: 140
                     blur: root.blurImage
                 }

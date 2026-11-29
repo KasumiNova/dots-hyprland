@@ -218,6 +218,7 @@ Singleton {
 
             if (term.length < minLen) {
                 return [resultComp.createObject(null, {
+                    key: "file:hint",
                     name: Translation.tr("Type at least %1 characters").arg(minLen),
                     verb: "",
                     type: Translation.tr("File search"),
@@ -229,6 +230,7 @@ Singleton {
 
             if (FileSearch.errorMessage && FileSearch.errorMessage.length) {
                 return [resultComp.createObject(null, {
+                    key: "file:error",
                     name: FileSearch.errorMessage,
                     comment: FileSearch.errorDetails,
                     verb: "",
@@ -241,6 +243,7 @@ Singleton {
 
             if (FileSearch.running && (FileSearch.results?.length ?? 0) === 0) {
                 return [resultComp.createObject(null, {
+                    key: "file:searching",
                     name: Translation.tr("Searching…"),
                     verb: "",
                     type: Translation.tr("File search"),
@@ -255,6 +258,7 @@ Singleton {
                 const path = String(item.path ?? "");
                 const parent = String(item.parent ?? "");
                 return resultComp.createObject(null, {
+                    key: `file:${path}`,
                     rawValue: path,
                     name: String(item.name ?? path),
                     comment: path,
@@ -299,6 +303,7 @@ Singleton {
                 }
                 const type = `#${entry.match(/^\s*(\S+)/)?.[1] || ""}`;
                 return resultComp.createObject(null, {
+                    key: `clip:${entry}`,
                     rawValue: entry,
                     name: StringUtils.cleanCliphistEntry(entry),
                     verb: "",
@@ -330,6 +335,7 @@ Singleton {
             return Emojis.fuzzyQuery(searchString).map(entry => {
                 const emoji = entry.match(/^\s*(\S+)/)?.[1] || "";
                 return resultComp.createObject(null, {
+                    key: `emoji:${entry}`,
                     rawValue: entry,
                     name: entry.replace(/^\s*\S+\s+/, ""),
                     iconName: emoji,
@@ -346,6 +352,7 @@ Singleton {
         ////////////////// Init ///////////////////
         nonAppResultsTimer.restart();
         const mathResultObject = resultComp.createObject(null, {
+            key: `math:${root.mathResult}`,
             name: root.mathResult,
             verb: Translation.tr("Copy"),
             type: Translation.tr("Math result"),
@@ -358,6 +365,7 @@ Singleton {
         });
         const appResultObjects = AppSearch.fuzzyQuery(StringUtils.cleanPrefix(root.query, Config.options.search.prefix.app)).map(entry => {
             return resultComp.createObject(null, {
+                key: `app:${entry.id}`,
                 type: Translation.tr("App"),
                 id: entry.id,
                 name: entry.name,
@@ -393,6 +401,7 @@ Singleton {
             });
         });
         const commandResultObject = resultComp.createObject(null, {
+            key: `cmd:${root.query}`,
             name: StringUtils.cleanPrefix(root.query, Config.options.search.prefix.shellCommand).replace("file://", ""),
             verb: Translation.tr("Run"),
             type: Translation.tr("Command"),
@@ -409,6 +418,7 @@ Singleton {
             }
         });
         const webSearchResultObject = resultComp.createObject(null, {
+            key: `web:${root.query}`,
             name: StringUtils.cleanPrefix(root.query, Config.options.search.prefix.webSearch),
             verb: Translation.tr("Search"),
             type: Translation.tr("Web search"),
@@ -427,6 +437,7 @@ Singleton {
             const actionString = `${Config.options.search.prefix.action}${action.action}`;
             if (actionString.startsWith(root.query) || root.query.startsWith(actionString)) {
                 return resultComp.createObject(null, {
+                    key: `action:${action.action}`,
                     name: root.query.startsWith(actionString) ? root.query : actionString,
                     verb: Translation.tr("Run"),
                     type: Translation.tr("Action"),

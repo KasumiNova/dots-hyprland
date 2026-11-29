@@ -72,11 +72,12 @@ Singleton {
         gameModeProbe.running = true;
     }
 
-    // Long-running watcher that triggers once per Wayland clipboard change.
+    // Long-running watcher that triggers once per Wayland text clipboard change.
     Process {
         id: clipboardWatchProc
-        // Drain clipboard (stdin) then print a marker.
-        command: ["bash", "-c", "wl-paste --watch bash -c 'cat >/dev/null; echo __QS_COPY_EVENT__'"]
+        // Use `exec` so wl-paste replaces bash (preventing orphan watchers on reload),
+        // and limit to text so large image copies are never drained here.
+        command: ["bash", "-c", "exec wl-paste --type text --watch bash -c 'cat >/dev/null; echo __QS_COPY_EVENT__'"]
         running: root.enabled
         stdout: SplitParser {
             onRead: (line) => {

@@ -45,11 +45,42 @@ Singleton {
         });
     }
 
+    property bool _pendingRefresh: false
+    readonly property int maxDecodedCacheFiles: 80
+
     function entryIsImage(entry) {
         return !!(/^\d+\t\[\[.*binary data.*\d+x\d+.*\]\]$/.test(entry))
     }
 
+    function _entryNumber(entry) {
+        const match = (entry ?? "").match(/^(\d+)\t/);
+        return match ? match[1] : "";
+    }
+
+    function _entriesEqual(a, b) {
+        if (a.length !== b.length)
+            return false;
+        for (let i = 0; i < a.length; ++i) {
+            if (a[i] !== b[i])
+                return false;
+        }
+        return true;
+    }
+
+    function _pruneDecodedCache() {
+        const cacheDir = StringUtils.shellSingleQuoteEscape(Directories.cliphistDecode);
+        const keep = root.maxDecodedCacheFiles;
+        Quickshell.execDetached([
+            "bash", "-c",
+            `[ -d '${cacheDir}' ] || exit 0; ls -1t '${cacheDir}' 2>/dev/null | awk 'NR>${keep}' | while IFS= read -r f; do rm -f '${cacheDir}'/"$f"; done`
+        ]);
+    }
+
     function refresh() {
+        if (readProc.running) {
+            root._pendingRefresh = true;
+            return;
+        }
         readProc.buffer = []
         readProc.running = true
     }
@@ -86,14 +117,24 @@ Singleton {
 
     Process {
         id: deleteProc
-        property string entry: ""
-        command: ["bash", "-c", `echo '${StringUtils.shellSingleQuoteEscape(deleteProc.entry)}' | ${root.cliphistBinary} delete`]
+        property string deletingEntryNumber: ""
         function deleteEntry(entry) {
-            deleteProc.entry = entry;
+            deletingEntryNumber = root._entryNumber(entry);
+            const escapedEntry = StringUtils.shellSingleQuoteEscape(entry);
+            const cacheDir = StringUtils.shellSingleQuoteEscape(Directories.cliphistDecode);
+            const removeCache = deletingEntryNumber !== ""
+                ? `; rm -f '${cacheDir}/${deletingEntryNumber}'`
+                : "";
+            deleteProc.command = [
+                "bash", "-c",
+                `printf '%s' '${escapedEntry}' | ${root.cliphistBinary} delete${removeCache}`
+            ];
             deleteProc.running = true;
-            deleteProc.entry = "";
         }
         onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0) {
+                console.error("[Cliphist] Failed to delete entry with code", exitCode, "and status", exitStatus);
+            }
             root.refresh();
         }
     }
@@ -106,14 +147,17 @@ Singleton {
         id: wipeProc
         // Also clear wl-clipboard and remove cliphist db files to reset entry sequence numbers.
         command: ["bash", "-c", (() => {
+            const cacheDir = StringUtils.shellSingleQuoteEscape(Directories.cliphistDecode);
+            const cleanCache = `find '${cacheDir}' -mindepth 1 -maxdepth 1 -type f -delete 2>/dev/null || true`;
             if (root.cliphistBinary.includes("cliphist")) {
                 const db = StringUtils.shellSingleQuoteEscape(root.cliphistDbPath);
                 return `${root.cliphistBinary} wipe; `
                     + `(wl-copy --clear 2>/dev/null || wl-copy </dev/null || true); `
-                    + `rm -f '${db}' '${db}-shm' '${db}-wal' || true`;
+                    + `rm -f '${db}' '${db}-shm' '${db}-wal' || true; `
+                    + cleanCache;
             }
             // Fallback for stash/other implementations
-            return `${root.cliphistBinary} wipe; (wl-copy --clear 2>/dev/null || wl-copy </dev/null || true)`;
+            return `${root.cliphistBinary} wipe; (wl-copy --clear 2>/dev/null || wl-copy </dev/null || true); ${cleanCache}`;
         })()]
         onExited: (exitCode, exitStatus) => {
             root.refresh();
@@ -156,9 +200,16 @@ Singleton {
 
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {
-                root.entries = readProc.buffer
+                if (!root._entriesEqual(root.entries, readProc.buffer)) {
+                    root.entries = readProc.buffer
+                    root._pruneDecodedCache()
+                }
             } else {
                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus)
+            }
+            if (root._pendingRefresh) {
+                root._pendingRefresh = false;
+                root.refresh();
             }
         }
     }

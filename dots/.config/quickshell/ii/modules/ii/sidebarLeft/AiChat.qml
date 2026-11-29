@@ -223,7 +223,13 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
         property string imageDecodeFilePath: `${imageDecodePath}/${imageDecodeFileName}`
         function handleEntry(entry: string) {
             imageDecodeFileName = parseInt(entry.match(/^(\d+)\t/)[1]);
-            decodeImageAndAttachProc.exec(["bash", "-c", `[ -f ${imageDecodeFilePath} ] || echo '${StringUtils.shellSingleQuoteEscape(entry)}' | ${Cliphist.cliphistBinary} decode > '${imageDecodeFilePath}'`]);
+            const decodeDir = StringUtils.shellSingleQuoteEscape(imageDecodePath);
+            const escapedPath = StringUtils.shellSingleQuoteEscape(imageDecodeFilePath);
+            const escapedEntry = StringUtils.shellSingleQuoteEscape(entry);
+            decodeImageAndAttachProc.exec([
+                "bash", "-c",
+                `mkdir -p '${decodeDir}' && { [ -s '${escapedPath}' ] || { tmp='${escapedPath}.tmp.'$$ && printf '%s' '${escapedEntry}' | ${Cliphist.cliphistBinary} decode > "$tmp" && [ -s "$tmp" ] && mv -f "$tmp" '${escapedPath}' || { rm -f "$tmp"; exit 1; }; }; }`
+            ]);
         }
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {

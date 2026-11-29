@@ -21,7 +21,9 @@ Rectangle {
     property string imageDecodePath: Directories.cliphistDecode
     property string imageDecodeFileName: `${entryNumber}`
     property string imageDecodeFilePath: `${imageDecodePath}/${imageDecodeFileName}`
-    property string source
+    property string source: ""
+    property string _pendingDecodePath: ""
+    property string _decodedPath: ""
 
     property int entryNumber: {
         if (!root.entry)
@@ -42,41 +44,70 @@ Rectangle {
         return match ? parseInt(match[2]) : 0;
     }
     property real scale: {
+        if (imageWidth <= 0 || imageHeight <= 0 || root.maxWidth <= 0 || root.maxHeight <= 0)
+            return 0;
         return Math.min(root.maxWidth / imageWidth, root.maxHeight / imageHeight, 1);
     }
 
     color: Appearance.colors.colLayer1
     radius: Appearance.rounding.small
-    implicitHeight: imageHeight * scale
-    implicitWidth: imageWidth * scale
+    implicitHeight: Math.round(imageHeight * scale)
+    implicitWidth: Math.round(imageWidth * scale)
 
-    Component.onCompleted: {
+    function startDecode() {
+        if (!root.entry || root.entryNumber <= 0) {
+            root.source = "";
+            root._decodedPath = "";
+            return;
+        }
+        const targetPath = root.imageDecodeFilePath;
+        if (decodeImageProcess.running && root._pendingDecodePath === targetPath)
+            return;
+        if (root._decodedPath === targetPath && root.source === targetPath)
+            return;
+
+        const decodeDir = StringUtils.shellSingleQuoteEscape(root.imageDecodePath);
+        const escapedPath = StringUtils.shellSingleQuoteEscape(targetPath);
+        const escapedEntry = StringUtils.shellSingleQuoteEscape(root.entry);
+        const decodeCmd = Cliphist.cliphistBinary.includes("cliphist")
+            ? `printf '%s' '${escapedEntry}' | ${Cliphist.cliphistBinary} decode`
+            : `${Cliphist.cliphistBinary} decode ${root.entryNumber}`;
+
+        root._pendingDecodePath = targetPath;
+        decodeImageProcess.running = false;
+        decodeImageProcess.command = [
+            "bash", "-c",
+            `mkdir -p '${decodeDir}' && { [ -s '${escapedPath}' ] || { tmp='${escapedPath}.tmp.'$$ && ${decodeCmd} > "$tmp" && [ -s "$tmp" ] && mv -f "$tmp" '${escapedPath}' || { rm -f "$tmp"; exit 1; }; }; }`
+        ];
         decodeImageProcess.running = true;
     }
 
+    Component.onCompleted: startDecode()
+    onEntryChanged: startDecode()
+
     Process {
         id: decodeImageProcess
-        command: ["bash", "-c", `[ -f ${imageDecodeFilePath} ] || echo '${StringUtils.shellSingleQuoteEscape(root.entry)}' | ${Cliphist.cliphistBinary} decode > '${imageDecodeFilePath}'`]
         onExited: (exitCode, exitStatus) => {
+            if (root._pendingDecodePath !== root.imageDecodeFilePath)
+                return;
             if (exitCode === 0) {
-                root.source = imageDecodeFilePath;
+                root._decodedPath = root.imageDecodeFilePath;
+                root.source = "";
+                root.source = root.imageDecodeFilePath;
             } else {
-                console.error("[CliphistImage] Failed to decode image for entry:", root.entry);
+                console.error("[CliphistImage] Failed to decode image for entry:", root.entry, "exitCode:", exitCode);
+                root._decodedPath = "";
                 root.source = "";
             }
         }
     }
 
-    Component.onDestruction: {
-        Quickshell.execDetached(["bash", "-c", `[ -f '${imageDecodeFilePath}' ] && rm -f '${imageDecodeFilePath}'`]);
-    }
-
-    layer.enabled: true
+    layer.enabled: width > 0 && height > 0
     layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * outputScale)), Math.max(1, Math.ceil(height * outputScale)))
     layer.effect: OpacityMask {
         maskSource: Rectangle {
-            width: image.width
-            height: image.height
+            width: root.width
+            height: root.height
             radius: root.radius
         }
     }
@@ -85,13 +116,21 @@ Rectangle {
         id: image
         anchors.fill: parent
 
-        source: Qt.resolvedUrl(root.source)
+        source: root.source ? Qt.resolvedUrl(root.source) : ""
+        cache: false
         fillMode: Image.PreserveAspectFit
         antialiasing: true
         asynchronous: true
+        sourceSize: Qt.size(
+            Math.max(1, Math.ceil(Math.max(root.implicitWidth, 1) * root.outputScale)),
+            Math.max(1, Math.ceil(Math.max(root.implicitHeight, 1) * root.outputScale))
+        )
 
-        width: root.imageWidth * root.scale
-        height: root.imageHeight * root.scale
+        onStatusChanged: {
+            if (status === Image.Error && root.source !== "") {
+                console.warn("[CliphistImage] Failed to load decoded image:", root.source, "entry:", root.entry);
+            }
+        }
     }
 
     Loader {
