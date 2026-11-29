@@ -16,6 +16,9 @@ patterns:
   - from: "dots/.config/quickshell/ii"
     to: "$XDG_CONFIG_HOME/quickshell/ii"
     mode: "sync"
+  - from: "dots/.config/systemd/user/quickshell-sni-watcher.service"
+    to: "$XDG_CONFIG_HOME/systemd/user/quickshell-sni-watcher.service"
+    mode: "soft"
   # Conditionally install these files
   - from: "dots/.config/fish"
     to: "$XDG_CONFIG_HOME/fish"

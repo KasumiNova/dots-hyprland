@@ -77,7 +77,8 @@ hl.bind("SUPER + SHIFT + T", hl.dsp.global("quickshell:screenTranslate"),
     { description = "Utilities: Translate screen content" })
 hl.bind("SUPER + SHIFT + X", hl.dsp.exec_cmd(
     qsIsAlive ..
-    " || pidof slurp || grim -g \"$(slurp $SLURP_ARGS)\" \"/tmp/ocr_image.png\" && tesseract \"/tmp/ocr_image.png\" stdout -l $(tesseract --list-langs | awk 'NR>1{print $1}' | tr '\\\\n' '+' | sed 's/\\\\+$/\\\\n/') | wl-copy && rm \"/tmp/ocr_image.png\""
+    " || pidof slurp || (tmp=$(mktemp --suffix=.png) || exit 1; trap 'rm -f \"$tmp\"' EXIT; geom=$(slurp $SLURP_ARGS) && grim -g \"$geom\" \"$tmp\" && ocr_out=$(" ..
+    qsScripts .. "/images/ocr-image-venv.sh --image \"$tmp\") && printf '%s' \"$ocr_out\" | wl-copy)"
 ))
 --# Color picker
 hl.bind("SUPER + SHIFT + C", hl.dsp.exec_cmd("hyprpicker -a"),

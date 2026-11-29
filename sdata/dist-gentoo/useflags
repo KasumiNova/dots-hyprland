@@ -20,7 +20,6 @@ gui-libs/libadwaita introspection
 net-libs/libsoup introspection ssl
 dev-libs/libportal gtk
 
-app-text/tesseract png
 gui-apps/wf-recorder pipewire
 
 dev-qt/qt5compat icu qml

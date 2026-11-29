@@ -223,6 +223,20 @@ case "${EXPERIMENTAL_FILES_SCRIPT}" in
   *)source sdata/subcmd-install/3.files-legacy.sh;;
 esac
 
+if [[ "${SKIP_QUICKSHELL}" != true ]] && [[ -f "${XDG_CONFIG_HOME}/systemd/user/quickshell-sni-watcher.service" ]]; then
+  if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
+    if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+      v systemctl --user daemon-reload
+      v systemctl --user enable quickshell-sni-watcher.service
+    elif [[ -d "/run/user/$(id -u)/systemd" ]]; then
+      v sudo systemctl --machine="$(whoami)@.host" --user daemon-reload
+      v sudo systemctl --machine="$(whoami)@.host" --user enable quickshell-sni-watcher.service
+    else
+      echo -e "${STY_YELLOW}[$0]: No active systemd --user session detected; run 'systemctl --user daemon-reload && systemctl --user enable quickshell-sni-watcher.service' after logging into a desktop session.${STY_RST}"
+    fi
+  fi
+fi
+
 if [[ ! "$OS_GROUP_ID" == "fedora" ]]; then
   # Google Sans Flex is optional. Default font across the repo is Rubik.
   # Opt-in by running with: INSTALL_GOOGLE_SANS_FLEX=true

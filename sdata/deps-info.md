@@ -149,17 +149,14 @@ Tips:
 
 ## illogical-impulse-screencapture
 - `hyprshot`
-  - Used in Hyprland `keybinds.conf` as fallback.
+  - Used in Hyprland `keybinds.lua` as fallback.
 - `slurp`
   - Used in Hyprland and Quickshell config.
 - `swappy`
   - Used in Quickshell config.
-- `tesseract`
-  - Used in Quickshell and Hyprland config.
-- `tesseract-data-eng`
-  - Used as data for tesseract.
 - `wf-recorder`
   - Used in Quickshell config.
+- Note: OCR and region detection are handled in the Quickshell Python venv via `rapidocr-onnxruntime` and `onnxruntime` (with the OmniParser v2 ONNX model installed by `install-vision-models`).
 
 
 ## illogical-impulse-toolkit

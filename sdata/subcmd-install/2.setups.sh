@@ -24,6 +24,9 @@ function setup_user_group(){
 showfun install-python-packages
 v install-python-packages
 
+showfun install-vision-models
+v install-vision-models
+
 showfun setup_user_group
 v setup_user_group
 
