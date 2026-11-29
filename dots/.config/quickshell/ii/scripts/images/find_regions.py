@@ -32,14 +32,16 @@ def non_max_suppression(regions, iou_threshold=0.7):
         regions = [r for r in regions if iou(current, r) < iou_threshold]
     return keep
 
-def find_regions(image_path, min_width, min_height, max_width=None, max_height=None, quality=False, k=150, min_size=20, sigma=0.8, resize_factor=1.0):
-    image = cv2.imread(image_path)
-    if image is None:
+def find_regions(image_path, min_width, min_height, max_width=None, max_height=None, quality=False, k=150, min_size=20, sigma=0.8, resize_factor=1.0, return_image=False):
+    orig_image = cv2.imread(image_path)
+    if orig_image is None:
         print(f'Error: Could not load image {image_path}', file=sys.stderr)
         sys.exit(1)
-    orig_h, orig_w = image.shape[:2]
+    orig_h, orig_w = orig_image.shape[:2]
     if resize_factor != 1.0:
-        image = cv2.resize(image, (int(orig_w * resize_factor), int(orig_h * resize_factor)), interpolation=cv2.INTER_AREA)
+        image = cv2.resize(orig_image, (int(orig_w * resize_factor), int(orig_h * resize_factor)), interpolation=cv2.INTER_AREA)
+    else:
+        image = orig_image
     ss = cv2.ximgproc.segmentation.createSelectiveSearchSegmentation()
     ss.setBaseImage(image)
     if quality:
@@ -63,7 +65,7 @@ def find_regions(image_path, min_width, min_height, max_width=None, max_height=N
                 regions.append({'x': int(x), 'y': int(y), 'width': int(w), 'height': int(h)})
     # Remove duplicates/overlaps
     regions = non_max_suppression(regions, iou_threshold=0.7)
-    return regions, cv2.imread(image_path)  # Return original image for drawing
+    return regions, (orig_image if return_image else None)
 
 def draw_regions(image, regions, output_path):
     for region in regions:
@@ -104,7 +106,8 @@ def main():
         k=args.k,
         min_size=args.min_size,
         sigma=args.sigma,
-        resize_factor=args.resize_factor
+        resize_factor=args.resize_factor,
+        return_image=bool(args.debug_output)
     )
     if args.single and regions:
         largest = max(regions, key=lambda r: r['width'] * r['height'])

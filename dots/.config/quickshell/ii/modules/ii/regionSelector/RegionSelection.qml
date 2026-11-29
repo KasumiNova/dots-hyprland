@@ -35,6 +35,8 @@ PanelWindow {
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
     property var phase: RegionSelection.Phase.Select
+    property bool syncReady: true
+    signal screenPrepared()
     signal dismiss()
 
     // Styles
@@ -51,7 +53,7 @@ PanelWindow {
     property color imageFillColor: ColorUtils.transparentize(imageBorderColor, 0.85)
     property color onBorderColor: "#ff000000"
     property real targetRegionOpacity: Config.options.regionSelector.targetRegions.opacity
-    property bool contentRegionOpacity: Config.options.regionSelector.targetRegions.contentRegionOpacity
+    property real contentRegionOpacity: Config.options.regionSelector.targetRegions.contentRegionOpacity
 
     // Vars for indicators
     readonly property var windows: [...HyprlandData.windowList].sort((a, b) => {
@@ -192,7 +194,11 @@ PanelWindow {
         screenshotDir: root.screenshotDir
         screenshotPath: root.screenshotPath
         onExited: (exitCode, exitStatus) => {
-            if (root.enableContentRegions) imageDetectionProcess.running = true;
+            if (exitCode !== 0) {
+                console.error(`[Region Selector] grim failed on ${root.screen?.name} with exit code ${exitCode}`);
+            } else if (root.enableContentRegions) {
+                imageDetectionProcess.running = true;
+            }
             root.preparationDone = !checkRecordingProc.running;
         }
     }
@@ -203,11 +209,22 @@ PanelWindow {
         running: isRecording
         command: ["pidof", "wf-recorder"]
         onExited: (exitCode, exitStatus) => {
-            root.preparationDone = !screenshotProc.running
             root.recordingShouldStop = (exitCode === 0);
+            root.preparationDone = !screenshotProc.running;
         }
     }
     property bool preparationDone: false
+    function tryReveal() {
+        if (!root.preparationDone) return;
+        if (root.isRecording && root.recordingShouldStop) {
+            Quickshell.execDetached(["bash", Directories.recordScriptPath]);
+            root.dismiss();
+            return;
+        }
+        if (root.syncReady) {
+            root.visible = true;
+        }
+    }
     onPreparationDoneChanged: {
         if (!preparationDone) return;
         if (root.isRecording && root.recordingShouldStop) {
@@ -215,8 +232,10 @@ PanelWindow {
             root.dismiss();
             return;
         }
-        root.visible = true;
+        root.screenPrepared();
+        root.tryReveal();
     }
+    onSyncReadyChanged: root.tryReveal()
 
     Process {
         id: imageDetectionProcess
@@ -228,10 +247,17 @@ PanelWindow {
         stdout: StdioCollector {
             id: imageDimensionCollector
             onStreamFinished: {
-                imageRegions = RegionFunctions.filterImageRegions(
-                    JSON.parse(imageDimensionCollector.text),
-                    root.windowRegions
-                );
+                if (root.dragging || root.draggedAway) return;
+                const raw = imageDimensionCollector.text.trim();
+                if (!raw) return;
+                try {
+                    imageRegions = RegionFunctions.filterImageRegions(
+                        JSON.parse(raw),
+                        root.windowRegions
+                    );
+                } catch (e) {
+                    console.warn("[Region Selector] Failed to parse detected content regions:", e);
+                }
             }
         }
     }
@@ -263,6 +289,7 @@ PanelWindow {
         if (root.regionWidth <= 0 || root.regionHeight <= 0) {
             console.warn("[Region Selector] Invalid region size, skipping snip.");
             root.dismiss();
+            return;
         }
 
         // Clamp region to screen bounds
@@ -336,6 +363,8 @@ PanelWindow {
             root.mouseButton = mouse.button;
         }
         onReleased: (mouse) => {
+            if (!root.dragging) return;
+            root.dragging = false;
             // Detect if it was a click -> Try to select targeted region
             if (root.draggingX === root.dragStartX && root.draggingY === root.dragStartY) {
                 if (root.targetedRegionValid()) {
@@ -357,9 +386,17 @@ PanelWindow {
             }
             root.snip();
         }
+        onCanceled: {
+            root.dragging = false;
+            root.dragDiffX = 0;
+            root.dragDiffY = 0;
+            root.points = [];
+        }
         onPositionChanged: (mouse) => {
-            root.updateTargetedRegion(mouse.x, mouse.y);
-            if (!root.dragging) return;
+            if (!root.dragging) {
+                root.updateTargetedRegion(mouse.x, mouse.y);
+                return;
+            }
             root.draggingX = mouse.x;
             root.draggingY = mouse.y;
             root.dragDiffX = mouse.x - root.dragStartX;
@@ -427,7 +464,7 @@ PanelWindow {
                     && root.targetedRegionWidth === modelData.size[0] //
                     && root.targetedRegionHeight === modelData.size[1])
 
-                opacity: root.draggedAway ? 0 : root.targetRegionOpacity
+                opacity: (root.dragging || root.draggedAway) ? 0 : root.targetRegionOpacity
                 borderColor: root.windowBorderColor
                 fillColor: targeted ? root.windowFillColor : "transparent"
                 text: `${modelData.class}`
@@ -456,7 +493,7 @@ PanelWindow {
                     && root.targetedRegionWidth === modelData.size[0]
                     && root.targetedRegionHeight === modelData.size[1])
 
-                opacity: root.draggedAway ? 0 : root.targetRegionOpacity
+                opacity: (root.dragging || root.draggedAway) ? 0 : root.targetRegionOpacity
                 borderColor: root.windowBorderColor
                 fillColor: targeted ? root.windowFillColor : "transparent"
                 text: `${modelData.namespace}`
@@ -485,7 +522,7 @@ PanelWindow {
                     && root.targetedRegionWidth === modelData.size[0]
                     && root.targetedRegionHeight === modelData.size[1])
 
-                opacity: root.draggedAway ? 0 : root.contentRegionOpacity
+                opacity: (root.dragging || root.draggedAway) ? 0 : root.contentRegionOpacity
                 borderColor: root.imageBorderColor
                 fillColor: targeted ? root.imageFillColor : "transparent"
                 text: Translation.tr("Content region")
