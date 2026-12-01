@@ -76,12 +76,19 @@ Singleton {
     Process {
         id: clipboardWatchProc
         // Use `exec` so wl-paste replaces bash (preventing orphan watchers on reload),
-        // and limit to text so large image copies are never drained here.
-        command: ["bash", "-c", "exec wl-paste --type text --watch bash -c 'cat >/dev/null; echo __QS_COPY_EVENT__'"]
+        // limit to text so large image copies are never drained here, and guard `cat`
+        // with a timeout so wl-paste pipe deadlocks can trigger onExited + restart.
+        command: ["bash", "-c", "exec wl-paste --type text --watch bash -c 'if timeout --kill-after=1s 3s cat >/dev/null; then echo __QS_COPY_EVENT__; else rc=$?; echo \"[ClipboardTranslateTrigger] clipboard pipe read failed/timed out (exit ${rc})\" >&2; exit \"$rc\"; fi'"]
         running: root.enabled
         stdout: SplitParser {
             onRead: (line) => {
                 if ((line ?? "").trim() === "__QS_COPY_EVENT__") root._onCopyEvent();
+            }
+        }
+        stderr: SplitParser {
+            onRead: (line) => {
+                const msg = (line ?? "").trim();
+                if (msg.length > 0) console.warn(msg);
             }
         }
         onExited: (exitCode, exitStatus) => {
@@ -105,11 +112,66 @@ Singleton {
     // Fetch clipboard text on each copy event (works even if content is unchanged).
     Process {
         id: readClipboardProc
-        command: ["bash", "-c", "wl-paste --type text/plain;charset=utf-8 2>/dev/null || wl-paste --type text/plain 2>/dev/null || true"]
+        property string capturedText: ""
+        property bool streamFinished: false
+        property bool exited: false
+        property int lastExitCode: 0
+
+        function _maybeDispatch() {
+            if (!streamFinished || !exited) return;
+            const text = capturedText;
+            const rc = lastExitCode;
+            capturedText = "";
+            streamFinished = false;
+            exited = false;
+            lastExitCode = 0;
+            if (rc === 0) {
+                root._handleCopyEvent(text);
+            } else {
+                console.warn("[ClipboardTranslateTrigger] readClipboardProc failed with exit code:", rc);
+            }
+        }
+
+        // Only fall back to `text/plain` when utf-8 MIME is unavailable (exit 1);
+        // never retry after a timeout (124/137) so deadlocked clipboard owners fail fast.
+        command: [
+            "bash", "-c",
+            "rc=0; err=$(mktemp) || exit 1; trap 'rm -f \"$err\"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; " +
+            "timeout --kill-after=1s 3s wl-paste --type 'text/plain;charset=utf-8' 2>\"$err\" || rc=$?; " +
+            "if [ \"$rc\" -eq 0 ]; then exit 0; fi; " +
+            "if [ \"$rc\" -eq 1 ]; then " +
+            "  rc=0; timeout --kill-after=1s 3s wl-paste --type text/plain 2>\"$err\" || rc=$?; " +
+            "  if [ \"$rc\" -eq 0 ]; then exit 0; fi; " +
+            "fi; " +
+            "msg=$(tr '\\n' ' ' <\"$err\"); " +
+            "echo \"[ClipboardTranslateTrigger] wl-paste read failed (exit ${rc}): ${msg:-no output}\" >&2; " +
+            "exit \"$rc\""
+        ]
+        onRunningChanged: {
+            if (running) {
+                capturedText = "";
+                streamFinished = false;
+                exited = false;
+                lastExitCode = 0;
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
-                root._handleCopyEvent(text)
+                readClipboardProc.capturedText = text;
+                readClipboardProc.streamFinished = true;
+                readClipboardProc._maybeDispatch();
             }
+        }
+        stderr: SplitParser {
+            onRead: (line) => {
+                const msg = (line ?? "").trim();
+                if (msg.length > 0) console.warn(msg);
+            }
+        }
+        onExited: (exitCode, exitStatus) => {
+            readClipboardProc.lastExitCode = exitCode;
+            readClipboardProc.exited = true;
+            readClipboardProc._maybeDispatch();
         }
     }
 

@@ -18,10 +18,10 @@ hl.on("hyprland.start", function ()
     -- Input method
     hl.exec_cmd("fcitx5")
 
-    -- Clipboard: history
+    -- Clipboard: history (supervised with per-event timeout & auto-restart to prevent wl-paste pipe deadlocks)
     --hl.exec_cmd("wl-paste --watch cliphist store")
-    hl.exec_cmd("wl-paste --type text --watch bash -c 'cliphist store && qs -c $qsConfig ipc call cliphistService update'")
-    hl.exec_cmd("wl-paste --type image --watch bash -c 'cliphist store && qs -c $qsConfig ipc call cliphistService update'")
+    hl.exec_cmd('bash "$HOME/.config/hypr/hyprland/scripts/cliphist-watch.sh" text')
+    hl.exec_cmd('bash "$HOME/.config/hypr/hyprland/scripts/cliphist-watch.sh" image')
 
     -- Cursor
     hl.exec_cmd("hyprctl setcursor Bibata-Modern-Classic 24")
